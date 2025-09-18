@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mnist_vae"
+version = "0.1.0"
+description = "A simple MNIST variational autoencoder."
+authors = [
+    { name = "Lazaro Hurtado", email = "hurtado@duck.com" }
+]
+requires-python = ">=3.8"
+dependencies = [
+    "torch",
+    "torchvision",
+    "matplotlib",
+    "numpy",
+    "fire",
+    "tqdm",
+    "torchmetrics",
+    "black",
+    "pre-commit"
+]
+
+[tool.black]
+line-length = 88
+target-version = ['py311']
+exclude = '''
+/(\.
+|build
+|dist
+|venv
+|.venv
+|__pycache__
+)/
+'''

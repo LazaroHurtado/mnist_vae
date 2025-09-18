@@ -1,0 +1,11 @@
+build/
+*.egg-info/
+dist/
+*.egg
+__pycache__/
+venv/
+.venv/
+data/
+
+checkpoints/*epoch_*.pth
+!checkpoints/vae_[0-9]+.pth
