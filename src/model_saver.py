@@ -3,8 +3,8 @@ import torch
 
 
 class ModelSaver:
-    def __init__(self, latent_dim, save_dir="checkpoints", save_interval=10):
-        self.latent_dim = latent_dim
+    def __init__(self, checkpoint_prefix, save_dir="checkpoints", save_interval=10):
+        self.checkpoint_prefix = checkpoint_prefix
         self.save_dir = save_dir
         self.save_interval = save_interval
 
@@ -12,13 +12,15 @@ class ModelSaver:
 
         os.makedirs(save_dir, exist_ok=True)
 
-    def __call__(self, epoch, model, val_loss, early_stopping=False, **kwargs):
-        if epoch % self.save_interval == 0 or early_stopping:
+    def __call__(self, epoch, model, val_loss, **kwargs):
+        if epoch % self.save_interval == 0:
             torch.save(
                 model.state_dict(),
-                f"{self.save_dir}/vae_{self.latent_dim}_epoch_{epoch}.pth",
+                f"{self.save_dir}/{self.checkpoint_prefix}_epoch_{epoch}.pth",
             )
 
         if val_loss < self.best_val_loss:
             self.best_val_loss = val_loss
-            torch.save(model.state_dict(), f"{self.save_dir}/vae_{self.latent_dim}.pth")
+            torch.save(
+                model.state_dict(), f"{self.save_dir}/{self.checkpoint_prefix}.pth"
+            )

@@ -6,6 +6,7 @@ __pycache__/
 venv/
 .venv/
 data/
+wandb/
 
 checkpoints/*epoch_*.pth
 !checkpoints/vae_[0-9]+.pth

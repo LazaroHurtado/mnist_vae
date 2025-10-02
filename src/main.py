@@ -1,81 +1,83 @@
 import torch
-from torchvision import datasets, transforms
-from torch.utils.data import DataLoader
-from torch.nn.functional import l1_loss
-from torch.optim.lr_scheduler import StepLR
 from torch.optim import Adam
-from early_stopping import EarlyStopping
 from loss_curves import LossCurves
 from trainer import Trainer, HookType
 from model.vae import VAE
+from lr_scheduler import WarmupStepLRScheduler
+from criterion import Criterion, LossType
 from model_saver import ModelSaver
 from fire import Fire
+import wandb
+from vae_data_loader import VAEDataLoader, DatasetType
 
 
-def build_dataloader(batch_size, train=True):
-    transform = transforms.Compose(
-        [
-            transforms.ToTensor(),
-            transforms.Normalize((0.1307,), (0.3081,)),
-        ]
-    )
-    dataset = datasets.MNIST(
-        root="./data", train=train, download=True, transform=transform
-    )
-
-    dataloader = DataLoader(
-        dataset,
-        batch_size=batch_size,
-        shuffle=train,
-        num_workers=8,
-        pin_memory=True,
-        prefetch_factor=4,
-        persistent_workers=True,
-    )
-    return dataloader
-
-
-def criterion(outputs, means, log_vars, images, beta=0.01):
-    N = images.size(0)
-
-    rec_loss = l1_loss(outputs, images, reduction="mean")
-    kl = -0.5 * torch.sum(1 + log_vars - means.pow(2) - log_vars.exp()) / N
-
-    return rec_loss + beta * kl
-
-
-def main(latent_dim: int = 64, epochs: int = 100):
+def main(
+    latent_dim: int = 64,
+    hidden_size: int = 128,
+    conv_blocks: int = 1,
+    kl_beta: float = 1.0,
+    kl_warmup: int = 0,
+    epochs: int = 100,
+    dataset: str = DatasetType.MNIST.value,
+    loss_type: str = "bce",
+):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
-    train_loader = build_dataloader(batch_size=1024, train=True)
-    test_loader = build_dataloader(batch_size=2048, train=False)
+    dataset = DatasetType(dataset)
+    loss_type = LossType(loss_type)
 
-    model = VAE(latent_dim).to(device, non_blocking=True)
+    dataloader = VAEDataLoader.from_dataset_type(dataset)
+    train_loader = dataloader.get_dataloader(batch_size=1024, train=True)
+    test_loader = dataloader.get_dataloader(batch_size=2048, train=False)
+
+    wandb_run_name = f"{dataset.value}_{loss_type.value}_{latent_dim}d_{hidden_size}h_{conv_blocks}cb"
+    wandb.init(
+        project="mnist-autoencoder",
+        name=wandb_run_name,
+        config={
+            "latent_dim": latent_dim,
+            "hidden_size": hidden_size,
+            "kl_beta": kl_beta,
+            "kl_warmup": kl_warmup,
+            "conv_blocks": conv_blocks,
+            "dataset": dataset.value,
+            "epochs": epochs,
+        },
+    )
+
+    model = VAE(
+        in_channels=dataset.num_channels(),
+        latent_dim=latent_dim,
+        hidden_size=hidden_size,
+        conv_blocks=conv_blocks,
+    ).to(device, non_blocking=True)
     model.compile()
 
-    optimizer = Adam(model.parameters(), lr=0.001, fused=True)
-    scheduler = StepLR(optimizer, step_size=10, gamma=0.8)
-    early_stopping = EarlyStopping()
+    optimizer = Adam(model.parameters(), lr=0.0001, fused=True)
+    scheduler = WarmupStepLRScheduler(
+        optimizer, warmup_epochs=7, step_size=15, gamma=0.8
+    )
+    criterion = Criterion(beta=kl_beta, warmup_epochs=kl_warmup, loss_type=loss_type)
 
     trainer = Trainer(
         model,
         optimizer,
         scheduler,
         criterion,
-        early_stopping,
         train_loader,
         test_loader,
         device,
     )
 
     loss_curves = LossCurves()
-    model_saver = ModelSaver(latent_dim=latent_dim)
+    model_saver = ModelSaver(checkpoint_prefix=wandb_run_name, save_interval=50)
     trainer.add_hooks(HookType.POST_EPOCH, model_saver, loss_curves)
-    trainer.add_hooks(HookType.EARLY_STOPPING, model_saver)
 
     trainer.train(epochs=epochs)
-    loss_curves.plot_losses(f"_{latent_dim}")
+    loss_curves.plot_losses(file_name=wandb_run_name)
+
+    wandb.finish()
 
 
 if __name__ == "__main__":

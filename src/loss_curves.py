@@ -1,4 +1,5 @@
 import matplotlib.pyplot as plt
+import wandb
 
 
 class LossCurves:
@@ -6,11 +7,21 @@ class LossCurves:
         self.train_losses = []
         self.val_losses = []
 
-    def __call__(self, train_loss, val_loss, **kwargs):
+    def __call__(self, epoch, train_loss, val_loss, recon_loss, kl_loss, **kwargs):
         self.train_losses.append(train_loss)
         self.val_losses.append(val_loss)
 
-    def plot_losses(self, img_suffix=""):
+        wandb.log(
+            {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "val_loss": val_loss,
+                "recon_loss": recon_loss,
+                "kl_loss": kl_loss,
+            }
+        )
+
+    def plot_losses(self, file_name=""):
         plt.figure(figsize=(10, 5))
 
         plt.title("Training and Validation Loss Curves")
@@ -23,7 +34,7 @@ class LossCurves:
 
         plt.legend()
         plt.grid(True)
-        plt.savefig(f"loss_curves{img_suffix}.png")
+        plt.savefig(f"{file_name}_loss_curves.png")
         plt.close()
 
-        plt.show()
+        # plt.show()
